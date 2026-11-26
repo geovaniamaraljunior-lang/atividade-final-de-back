@@ -1,0 +1,262 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cadastro de alunos</title>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 1100px;
+      margin: 30px auto;
+      padding: 0 16px;
+    }
+
+    form {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    input, select, button {
+      padding: 9px;
+      font-size: 15px;
+    }
+
+    table {
+      border-collapse: collapse;
+      width: 100%;
+    }
+
+    th, td {
+      border: 1px solid #ccc;
+      padding: 8px;
+      text-align: left;
+    }
+
+    th {
+      background: #eef2f5;
+    }
+
+    #mensagem {
+      min-height: 22px;
+    }
+  </style>
+</head>
+
+<body>
+
+  <h1>Cadastro de alunos</h1>
+
+  <p id="conexao">Verificando conexão...</p>
+
+  <form id="formAluno">
+
+    <label>Nome
+      <input name="nome" maxlength="50" required>
+    </label>
+
+    <label>Sobrenome
+      <input name="sobrenome" maxlength="60" required>
+    </label>
+
+    <label>Idade
+      <input name="idade" type="number" min="0" max="120" required>
+    </label>
+
+    <label>Gênero
+      <select name="genero" required>
+        <option value="">Selecione</option>
+        <option>Feminino</option>
+        <option>Masculino</option>
+        <option>Outro</option>
+      </select>
+    </label>
+
+    <label>Curso
+      <input name="curso" maxlength="100" required>
+    </label>
+
+    <label>Nota média
+      <input name="nota_media" type="number" min="0" max="10" step="0.01" required>
+    </label>
+
+    <label>Data da matrícula
+      <input name="data_matricula" type="date" required>
+    </label>
+
+    <label>Cidade
+      <input name="cidade" maxlength="60" required>
+    </label>
+
+    <label>Estado (sigla)
+      <input name="estado" maxlength="2" required>
+    </label>
+
+    <label>Bolsista
+      <select name="bolsista" required>
+        <option value="0">Não</option>
+        <option value="1">Sim</option>
+      </select>
+    </label>
+
+    <label>Horas de estudo por semana
+      <input name="horas_estudo_semana" type="number" min="0" max="255" required>
+    </label>
+
+    <button type="submit">Cadastrar aluno</button>
+
+  </form>
+
+  <p id="mensagem" aria-live="polite"></p>
+
+  <h2>Alunos cadastrados</h2>
+
+  <table>
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Nome</th>
+        <th>Sobrenome</th>
+        <th>Idade</th>
+        <th>Curso</th>
+        <th>Nota</th>
+        <th>Bolsista</th>
+        <th>Cidade</th>
+        <th>Estado</th>
+        <th>Ação</th>
+      </tr>
+    </thead>
+
+    <tbody id="listaAlunos"></tbody>
+  </table>
+
+  <script>
+    const form = document.querySelector("#formAluno");
+    const lista = document.querySelector("#listaAlunos");
+    const mensagem = document.querySelector("#mensagem");
+
+    function criarCelula(valor) {
+      const td = document.createElement("td");
+      td.textContent = valor ?? "";
+      return td;
+    }
+
+    async function carregarAlunos() {
+      try {
+        const resposta = await fetch("/api/alunos");
+        const alunos = await resposta.json();
+
+        if (!resposta.ok) {
+          throw new Error(alunos.erro || "Falha ao carregar.");
+        }
+
+        lista.replaceChildren();
+
+        for (const aluno of alunos) {
+          const linha = document.createElement("tr");
+
+          [
+            aluno.id,
+            aluno.nome,
+            aluno.sobrenome,
+            aluno.idade,
+            aluno.curso,
+            aluno.nota_media,
+            aluno.bolsista === 1 ? "Sim" : "Não",
+            aluno.cidade,
+            aluno.estado
+          ].forEach(valor => linha.appendChild(criarCelula(valor)));
+
+          const celulaAcao = document.createElement("td");
+          const botao = document.createElement("button");
+
+          botao.textContent = "Excluir";
+
+          botao.addEventListener("click", () => excluirAluno(aluno.id));
+
+          celulaAcao.appendChild(botao);
+          linha.appendChild(celulaAcao);
+          lista.appendChild(linha);
+        }
+
+      } catch (erro) {
+        mensagem.textContent = "Não foi possível carregar. Confira o servidor Node e o XAMPP.";
+      }
+    }
+
+    async function excluirAluno(id) {
+      if (!confirm("Deseja excluir o aluno de ID " + id + "?")) return;
+
+      const resposta = await fetch("/api/alunos/" + id, {
+        method: "DELETE"
+      });
+
+      const resultado = await resposta.json();
+
+      mensagem.textContent = resultado.mensagem || resultado.erro;
+
+      if (resposta.ok) {
+        carregarAlunos();
+      }
+    }
+
+    form.addEventListener("submit", async evento => {
+      evento.preventDefault();
+
+      const dados = Object.fromEntries(new FormData(form).entries());
+
+      dados.idade = Number(dados.idade);
+      dados.nota_media = Number(dados.nota_media);
+      dados.bolsista = Number(dados.bolsista);
+      dados.horas_estudo_semana = Number(dados.horas_estudo_semana);
+
+      if (dados.nota_media > 10 || dados.nota_media < 0) {
+        mensagem.textContent = "A nota deve estar entre 0 e 10.";
+        return;
+      }
+
+      const resposta = await fetch("/api/alunos", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(dados)
+      });
+
+      const resultado = await resposta.json();
+
+      if (resposta.ok) {
+        mensagem.textContent = "Aluno cadastrado com sucesso! ID gerado: " + resultado.id;
+
+        form.reset();
+        carregarAlunos();
+      } else {
+        mensagem.textContent = resultado.erro;
+      }
+    });
+
+    async function verificarConexao() {
+      const resposta = await fetch("/api/status");
+      const estado = await resposta.json();
+
+      document.querySelector("#conexao").textContent = estado.conectado
+        ? "Banco conectado: " + estado.banco
+        : "Banco desconectado. Confira XAMPP e as credenciais.";
+    }
+
+    verificarConexao();
+    carregarAlunos();
+  </script>
+
+</body>
+</html>
